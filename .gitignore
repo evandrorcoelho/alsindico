@@ -1,0 +1,5 @@
+node_modules/
+dist/
+compartilhar/
+.claude/
+.DS_Store

@@ -1,0 +1,49 @@
+{
+  "name": "alsindico",
+  "productName": "ALSindico",
+  "version": "1.0.0",
+  "description": "Balancete, receitas por apartamento, despesas e investimentos do condomínio",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/",
+    "icon": "electron scripts/make-icon.js",
+    "dist": "electron-builder --mac --arm64",
+    "artifact": "node scripts/build-artifact.mjs"
+  },
+  "build": {
+    "appId": "br.com.alsindico.app",
+    "productName": "ALSindico",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.finance",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "ALSindico"
+    }
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.24.2",
+    "pdfjs-dist": "^3.11.174"
+  }
+}
