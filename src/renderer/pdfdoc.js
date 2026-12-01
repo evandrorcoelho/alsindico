@@ -1,6 +1,5 @@
 // PDF do balancete gerado no navegador com jsPDF + autoTable (versão artefato).
-import { fmtMoney, fmtMonth, shortMonth, fmtDate } from '../shared/util.js';
-import { KINDS } from '../shared/model.js';
+import { fmtMoney, fmtMonth, shortMonth } from '../shared/util.js';
 
 const GREEN = [31, 111, 92];
 const INK = [29, 36, 51];
@@ -60,27 +59,7 @@ export function balancetePdf(jsPDF, grid, labels, { year = false } = {}) {
       ? `Sem taxa condominial lançada para ${fmtMonth(b.ym)}: ${b.inadimplentes.map((u) => u.label).join(', ')}`
       : 'Todos os apartamentos com taxa condominial lançada para o mês.';
     doc.text(doc.splitTextToSize(txt, W - 2 * M), M, y);
-
-    if (b.lancamentos.length) {
-      doc.addPage();
-      doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(...INK).text('Lançamentos do mês', M, 46);
-      doc.autoTable({
-        startY: 56,
-        head: [['Data', 'Descrição', 'Classificação', 'Valor']],
-        body: b.lancamentos.map((t) => {
-          const sign = KINDS[t.kind].flow < 0 ? -1 : 1;
-          const cat = t.splits?.length ? t.splits.map((s) => labels.categories[s.categoryId] || '').join(' + ') : labels.investments[t.investmentId] || '';
-          const apto = t.unitId && labels.units[t.unitId] ? ` · apto ${labels.units[t.unitId]}` : '';
-          return [fmtDate(t.date), t.description, `${labels.kinds[t.kind]} · ${cat}${apto}`, fmtMoney(sign * t.amount)];
-        }),
-        theme: 'plain',
-        margin: { left: M, right: M },
-        styles: { fontSize: 8, cellPadding: 3, textColor: INK, lineColor: [236, 238, 241], lineWidth: { bottom: 0.5 } },
-        headStyles: { fontStyle: 'bold', textColor: MUTED, lineWidth: { bottom: 1 }, lineColor: INK },
-        columnStyles: { 0: { cellWidth: 58 }, 3: { halign: 'right', cellWidth: 74 } },
-      });
-      y = doc.lastAutoTable.finalY + 14;
-    }
+    y += 14;
   }
 
   // Assinaturas

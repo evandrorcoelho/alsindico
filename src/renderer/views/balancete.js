@@ -96,7 +96,7 @@ export function render(el) {
   });
   $('[data-xlsx]', el).onclick = (e) => busy(e.currentTarget, async () => {
     const { monthGrid, yearGrid } = grids({ resumo: true });
-    const payload = JSON.parse(JSON.stringify({ monthGrid: { ...monthGrid, balancetes: [] }, yearGrid: { ...yearGrid, balancetes: [] }, lancamentos: monthGrid.balancetes[0].lancamentos, labels: labels() }));
+    const payload = JSON.parse(JSON.stringify({ monthGrid: { ...monthGrid, balancetes: [] }, yearGrid: { ...yearGrid, balancetes: [] }, labels: labels() }));
     const r = await window.api.exportXlsx(payload, fileName());
     if (r) toast('Planilha salva');
   });

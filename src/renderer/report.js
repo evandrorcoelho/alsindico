@@ -1,6 +1,5 @@
 // HTML do balancete no formato da planilha do condomínio (pré-visualização e PDF do app de Mac).
-import { fmtMoney, fmtMonth, shortMonth, fmtDate, esc } from '../shared/util.js';
-import { KINDS } from '../shared/model.js';
+import { fmtMoney, fmtMonth, shortMonth, esc } from '../shared/util.js';
 
 const cell = (v) => (v ? fmtMoney(v) : '—');
 
@@ -45,7 +44,6 @@ export const REPORT_CSS = `
 export function balanceteHtml(grid, labels, { year = false } = {}) {
   const b = grid.balancetes[grid.balancetes.length - 1];
   const period = year ? `${fmtMonth(grid.months[0])} a ${fmtMonth(grid.months[grid.months.length - 1])}` : fmtMonth(grid.months[0]);
-  const lanc = year ? [] : b.lancamentos;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Balancete ${esc(period)}</title><style>${REPORT_CSS}</style></head><body>
   <div class="top">
     <div><h1>${esc(b.condo.name)}</h1>${b.condo.cnpj ? `<div>CNPJ ${esc(b.condo.cnpj)}</div>` : ''}</div>
@@ -54,16 +52,6 @@ export function balanceteHtml(grid, labels, { year = false } = {}) {
   ${grid.balancetes.some((x) => !x.conferido) ? '<div class="warn">Atenção: o saldo final não fecha com saldo anterior + receitas − despesas. Verifique movimentações de investimento sem investimento associado.</div>' : ''}
   ${gridTableHtml(grid)}
   ${!year ? (b.inadimplentes.length ? `<p><b>Sem taxa condominial lançada para ${fmtMonth(b.ym)}:</b> ${b.inadimplentes.map((u) => esc(u.label)).join(', ')}</p>` : '<p>Todos os apartamentos com taxa condominial lançada para o mês.</p>') : ''}
-  ${lanc.length ? `<h2 class="page-break">Lançamentos do mês</h2>
-  <table>
-    <tr><th>Data</th><th>Descrição</th><th>Classificação</th><th class="n">Valor</th></tr>
-    ${lanc.map((t) => {
-      const sign = KINDS[t.kind].flow < 0 ? -1 : 1;
-      const cat = t.splits?.length ? t.splits.map((s) => labels.categories[s.categoryId] || '').join(' + ') : labels.investments[t.investmentId] || '';
-      const apto = t.unitId && labels.units[t.unitId] ? ` · apto ${labels.units[t.unitId]}` : '';
-      return `<tr><td>${fmtDate(t.date)}</td><td>${esc(t.description)}</td><td>${esc(labels.kinds[t.kind])} · ${esc(cat)}${esc(apto)}</td><td class="n ${sign < 0 ? 'neg' : ''}">${fmtMoney(sign * t.amount)}</td></tr>`;
-    }).join('')}
-  </table>` : ''}
   <div class="sign"><div>${esc(b.condo.sindico || 'Síndico(a)')}<br>Síndico(a)</div><div>Conselho fiscal</div></div>
   <div class="foot">Gerado pelo ALSindico em ${new Date().toLocaleString('pt-BR')}</div>
 </body></html>`;

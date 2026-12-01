@@ -5,7 +5,6 @@ const MONEY = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const monthName = (ym) => `${MESES[Number(ym.slice(5, 7)) - 1]}/${ym.slice(0, 4)}`;
 const v = (c) => Math.round(c || 0) / 100;
-const br = (iso) => iso.split('-').reverse().join('/');
 const colName = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
 /** Escreve a grade (balanceteGrid) numa planilha: coluna A = rótulos, uma coluna por mês. */
@@ -64,33 +63,11 @@ function formula(calc, col, prevCol, rowOf) {
   return null;
 }
 
-export function writeLancamentosSheet(wb, lancamentos, labels) {
-  const wl = wb.addWorksheet('Lançamentos');
-  wl.columns = [
-    { header: 'Data', width: 12 }, { header: 'Tipo', width: 14 }, { header: 'Descrição', width: 44 }, { header: 'Categoria', width: 28 },
-    { header: 'Apto', width: 10 }, { header: 'Competência', width: 12 }, { header: 'Valor', width: 15 },
-  ];
-  wl.getRow(1).font = { bold: true };
-  for (const t of lancamentos) {
-    const sign = ['despesa', 'aplicacao'].includes(t.kind) ? -1 : 1;
-    const splits = t.splits?.length ? t.splits : [{ categoryId: null, amount: t.amount }];
-    for (const s of splits) {
-      const row = wl.addRow([
-        br(t.date), labels.kinds[t.kind], t.description,
-        s.categoryId ? labels.categories[s.categoryId] || '' : labels.investments[t.investmentId] || '',
-        labels.units[t.unitId] || '', t.competencia ? t.competencia.slice(5) + '/' + t.competencia.slice(0, 4) : '', v(s.amount) * sign,
-      ]);
-      row.getCell(7).numFmt = MONEY;
-    }
-  }
-}
-
-/** Planilha do mês: aba do mês, aba do ano até o mês, e os lançamentos do mês. */
-export async function balanceteToXlsx(ExcelJS, { monthGrid, yearGrid, lancamentos, labels }) {
+/** Planilha do mês: aba do mês e aba do ano até o mês. */
+export async function balanceteToXlsx(ExcelJS, { monthGrid, yearGrid }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'ALSindico';
   writeGridSheet(wb, monthName(monthGrid.months[0]).replace('/', ' '), monthGrid);
   if (yearGrid && yearGrid.months.length > 1) writeGridSheet(wb, `Balancete ${yearGrid.months[0].slice(0, 4)}`, yearGrid);
-  if (lancamentos) writeLancamentosSheet(wb, lancamentos, labels);
   return wb.xlsx.writeBuffer();
 }
