@@ -107,7 +107,7 @@ test('balancete closes', () => {
 });
 
 import { parseInterPdf, payerName } from '../src/shared/statement.js';
-import { balanceteGrid } from '../src/shared/ledger.js';
+import { balanceteGrid, summarizeGrid } from '../src/shared/ledger.js';
 
 test('parse Inter PDF lines', () => {
   const lines = [
@@ -159,4 +159,13 @@ test('grid reproduces the spreadsheet (Oct/Nov 2026)', () => {
   assert.deepEqual(row('r_sal'), [1479179, 1500730]);
   assert.deepEqual(row('r_cc'), [1479179, 700730]);
   assert.deepEqual(row('a_sal'), [0, 800000]);
+
+  // Exportação: sem linhas por apartamento na receita, subtotal mantido
+  const s = summarizeGrid(g);
+  assert.ok(!s.rows.some((r) => r.key?.startsWith('u_')));
+  const sg = s.rows.find((r) => r.key === 'g_rec_taxa');
+  assert.deepEqual(sg.values, [187136, 327488]);
+  assert.equal(sg.calc, undefined);
+  assert.deepEqual(s.rows.find((r) => r.key === 't_rec').values, [187136, 1015336]);
+  assert.ok(s.rows.some((r) => r.key === 'd_des_limpeza'));
 });

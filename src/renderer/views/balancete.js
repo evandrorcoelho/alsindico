@@ -1,5 +1,5 @@
 import { state } from '../state.js';
-import { balanceteGrid, yearMonths } from '../../shared/ledger.js';
+import { balanceteGrid, summarizeGrid, yearMonths } from '../../shared/ledger.js';
 import { KINDS, unitLabel } from '../../shared/model.js';
 import { fmtMonth, addMonths, esc, fmtMoney } from '../../shared/util.js';
 import { toast, $, $$ } from '../ui.js';
@@ -17,13 +17,14 @@ export function labels() {
   };
 }
 
-function grids() {
+function grids({ resumo = false } = {}) {
   const ym = state.month;
   const year = ym.slice(0, 4);
   const months = yearMonths(state.db, year).filter((m) => m <= ym);
+  const make = (ms) => (resumo ? summarizeGrid(balanceteGrid(state.db, ms)) : balanceteGrid(state.db, ms));
   return {
-    monthGrid: balanceteGrid(state.db, [ym]),
-    yearGrid: balanceteGrid(state.db, months.length ? months : [ym]),
+    monthGrid: make([ym]),
+    yearGrid: make(months.length ? months : [ym]),
   };
 }
 
@@ -87,14 +88,14 @@ export function render(el) {
     try { await fn(); } catch (e) { toast(e.message || String(e), 'error'); } finally { btn.disabled = false; btn.textContent = t; }
   };
   $('[data-pdf]', el).onclick = (e) => busy(e.currentTarget, async () => {
-    const { monthGrid, yearGrid } = grids();
+    const { monthGrid, yearGrid } = grids({ resumo: true });
     const g = mode === 'mes' ? monthGrid : yearGrid;
     const opts = { year: mode === 'ano' };
     const r = await window.api.exportPdf({ html: balanceteHtml(g, labels(), opts), grid: g, labels: labels(), opts }, fileName());
     if (r) toast('PDF salvo');
   });
   $('[data-xlsx]', el).onclick = (e) => busy(e.currentTarget, async () => {
-    const { monthGrid, yearGrid } = grids();
+    const { monthGrid, yearGrid } = grids({ resumo: true });
     const payload = JSON.parse(JSON.stringify({ monthGrid: { ...monthGrid, balancetes: [] }, yearGrid: { ...yearGrid, balancetes: [] }, lancamentos: monthGrid.balancetes[0].lancamentos, labels: labels() }));
     const r = await window.api.exportXlsx(payload, fileName());
     if (r) toast('Planilha salva');

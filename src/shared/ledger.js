@@ -233,3 +233,19 @@ export function lastMonths(db, endYm, n = 12) {
   }
   return out;
 }
+
+/**
+ * Versão da grade para exportação: na Receita, omite as linhas por apartamento
+ * (indentadas) e mantém só o subtotal de cada tipo, como valor fixo.
+ */
+export function summarizeGrid(grid) {
+  const rows = [];
+  let inRec = false;
+  for (const r of grid.rows) {
+    if (r.kind === 'section') inRec = r.key === 's_rec';
+    if (inRec && r.indent) continue;
+    if (inRec && r.kind === 'group' && r.calc?.sum) { const { calc, ...rest } = r; rows.push(rest); continue; }
+    rows.push(r);
+  }
+  return { ...grid, rows };
+}
