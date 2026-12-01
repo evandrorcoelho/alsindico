@@ -44,7 +44,8 @@ export function monthTotals(db, ym) {
   return { receitas, despesas, resultado: receitas - despesas };
 }
 
-/** Apartamentos que não têm taxa de condomínio lançada para a competência `ym`. */
+/** Apartamentos que não têm taxa de condomínio lançada para a competência `ym`.
+ *  Apartamento com taxa R$ 0,00 é isento e nunca aparece como inadimplente. */
 export function inadimplentes(db, ym) {
   const paid = new Set();
   for (const t of db.transactions) {
@@ -52,7 +53,7 @@ export function inadimplentes(db, ym) {
     if ((t.competencia || t.date.slice(0, 7)) !== ym) continue;
     if (splitsOf(t).some((s) => s.categoryId === CAT.TAXA)) paid.add(t.unitId);
   }
-  return sortUnits(db.units.filter((u) => u.active !== false && !paid.has(u.id)));
+  return sortUnits(db.units.filter((u) => u.active !== false && u.feeTaxa !== 0 && !paid.has(u.id)));
 }
 
 export function buildBalancete(db, ym) {

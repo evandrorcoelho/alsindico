@@ -10,7 +10,8 @@
     "test": "node --test tests/",
     "icon": "electron scripts/make-icon.js",
     "dist": "electron-builder --mac --arm64",
-    "artifact": "node scripts/build-artifact.mjs"
+    "artifact": "node scripts/build-artifact.mjs",
+    "thumb": "electron scripts/make-thumb.js"
   },
   "build": {
     "appId": "br.com.alsindico.app",

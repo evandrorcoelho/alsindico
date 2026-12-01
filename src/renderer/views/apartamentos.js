@@ -73,10 +73,11 @@ function drawGrid(body) {
   }
   const units = sortUnits(db.units).filter((u) => u.active !== false);
   if (!units.length) { body.innerHTML = '<p class="empty">Cadastre os apartamentos primeiro.</p>'; return; }
-  body.innerHTML = `<p class="muted pad">Taxa de condomínio por mês de competência. ✓ = pago · vazio = não lançado.</p>
+  body.innerHTML = `<p class="muted pad">Taxa de condomínio por mês de competência. ✓ = pago · vazio = não lançado · — = isento.</p>
     <table class="table grid-pay"><thead><tr><th>Apto</th>${months.map((m) => `<th title="${fmtMonth(m)}">${shortMonth(m)}</th>`).join('')}</tr></thead>
     <tbody>${units.map((u) => `<tr><td><b>${esc(unitLabel(u))}</b><div class="sub">${esc(u.owner || '')}</div></td>${months.map((m) => {
       const v = paid.get(`${u.id}|${m}`);
+      if (!v && u.feeTaxa === 0) return '<td class="exempt" title="isento">—</td>';
       const partial = v && u.feeTaxa && v < u.feeTaxa;
       return `<td class="${v ? (partial ? 'partial' : 'paid') : 'unpaid'}" title="${v ? fmtMoney(v) : 'sem pagamento'}">${v ? (partial ? '½' : '✓') : ''}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;

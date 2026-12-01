@@ -34,6 +34,38 @@ export async function go(view) {
   }
 }
 
+/** Aviso fixo quando os dados mudaram em outro lugar: esta tela para de salvar até recarregar. */
+function showStale(msg) {
+  let bar = $('.stale-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.className = 'stale-bar';
+    bar.setAttribute('role', 'alert');
+    bar.innerHTML = '<p></p><button class="btn primary" type="button">Recarregar dados</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('button').onclick = async () => {
+      const btn = bar.querySelector('button');
+      btn.disabled = true;
+      btn.textContent = 'Recarregando…';
+      try {
+        await loadDb();
+        const name = $('[data-condo-name]');
+        if (name) name.textContent = state.db.settings.condoName;
+        bar.hidden = true;
+        await go(current);
+        toast('Dados atualizados');
+      } catch (e) {
+        toast(`Não foi possível recarregar: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Recarregar dados';
+      }
+    };
+  }
+  bar.querySelector('p').textContent = msg;
+  bar.hidden = false;
+}
+
 export async function start() {
   await loadDb();
   $('#app').innerHTML = `
@@ -48,6 +80,7 @@ export async function start() {
     else if (info.reason === 'automático') toast('Backup automático concluído');
     if (current === 'inicio' || current === 'config') go(current);
   });
+  window.api.onStale?.((msg) => showStale(msg));
   go(state.fresh ? 'config' : 'inicio');
   if (state.fresh) toast('Bem-vindo! Comece informando os dados do condomínio e o saldo inicial.');
 }

@@ -30,6 +30,21 @@ async function retry(fn) {
   }
 }
 
+/** JSON com chaves ordenadas: o banco não preserva a ordem das chaves, então a comparação usa esta forma. */
+export function stable(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : stable(x))).join(',')}]`;
+  return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`;
+}
+
+export const STALE_MSG = 'Os dados do condomínio foram alterados em outra aba, em outro aparelho ou pelo Claude. '
+  + 'Para não apagar essas mudanças, esta tela parou de salvar. Recarregue os dados para continuar '
+  + '(o que você alterou aqui depois disso não foi salvo).';
+
+class StaleError extends Error {
+  constructor() { super(STALE_MSG); this.code = 'stale'; }
+}
+
 /** Executa tarefas com no máximo `n` em paralelo (cada uma num documento diferente). */
 async function pool(tasks, n = 4) {
   let i = 0;
@@ -42,10 +57,60 @@ export async function makeWebApi() {
   const downloads = await window.claude?.use?.('downloads');
   if (!db) return null;
 
+  // `saved` guarda (em JSON estável) o que esta tela sabe que está no banco; `mine`, tudo o que esta tela
+  // gravou ("id|json", ou "id|null" para exclusões), para reconhecer os próprios ecos que chegam atrasados.
   const saved = { config: null, tx: new Map() };
+  const mine = new Set();
+  const remember = (key) => { mine.add(key); if (mine.size > 2000) mine.delete(mine.values().next().value); };
   let chain = Promise.resolve();
   const listeners = [];
+  const staleListeners = [];
+  let stale = false;
+  let unsubs = [];
+  let timersStarted = false;
   let current = null; // último banco carregado/salvo (para os backups)
+
+  function markStale() {
+    if (stale) return;
+    stale = true;
+    staleListeners.forEach((cb) => cb(STALE_MSG));
+  }
+
+  /** Avisa quando outra aba/aparelho (ou o Claude) muda os dados que esta tela carregou. */
+  function watch() {
+    unsubs.forEach((u) => u());
+    const onErr = (e) => console.warn('acompanhamento do banco:', e);
+    unsubs = [
+      db.doc(CONFIG).onSnapshot((snap) => {
+        if (snap.metadata.fromCache) return;
+        const j = snap.exists ? stable(snap.data()) : null;
+        if (j !== saved.config && !mine.has(`${CONFIG}|${j}`)) markStale();
+      }, onErr),
+      db.collection(TX).onSnapshot((snap) => {
+        if (snap.metadata.fromCache) return; // cópia antiga/parcial: espera a resposta definitiva
+        const seen = new Set();
+        for (const d of snap.docs) {
+          seen.add(d.id);
+          const j = stable(d.data());
+          if (j !== saved.tx.get(d.id) && !mine.has(`${d.id}|${j}`)) markStale();
+        }
+        for (const id of saved.tx.keys()) if (!seen.has(id) && !mine.has(`${id}|null`)) markStale();
+      }, onErr),
+    ];
+  }
+
+  /** Antes de gravar, confere se o banco ainda está como esta tela o carregou. */
+  async function assertFresh(txIdsToTouch) {
+    if (stale) throw new StaleError();
+    const cfg = await retry(() => db.doc(CONFIG).get());
+    if ((cfg.exists ? stable(cfg.data()) : null) !== saved.config) { markStale(); throw new StaleError(); }
+    const checks = txIdsToTouch.map((id) => async () => {
+      const s = await retry(() => db.collection(TX).doc(id).get());
+      if ((s.exists ? stable(s.data()) : undefined) !== saved.tx.get(id)) markStale();
+    });
+    await pool(checks);
+    if (stale) throw new StaleError();
+  }
 
   async function readAllTx() {
     const out = new Map();
@@ -69,22 +134,42 @@ export async function makeWebApi() {
 
   async function writeAll(data) {
     const { config, transactions } = splitConfig(data);
-    const cfgJson = JSON.stringify(config);
-    const tasks = [];
+    const cfgBody = JSON.parse(JSON.stringify(config));
+    const cfgJson = stable(cfgBody);
+    const writes = [];
     const ids = new Set();
     for (const t of transactions) {
       ids.add(t.id);
-      const j = JSON.stringify(t);
+      const body = JSON.parse(JSON.stringify(t));
+      const j = stable(body);
       if (saved.tx.get(t.id) === j) continue;
-      tasks.push(async () => { await retry(() => db.collection(TX).doc(t.id).set(JSON.parse(j))); saved.tx.set(t.id, j); });
+      writes.push({ id: t.id, body, j });
     }
-    for (const id of [...saved.tx.keys()]) {
-      if (ids.has(id)) continue;
-      tasks.push(async () => { await retry(() => db.collection(TX).doc(id).delete()); saved.tx.delete(id); });
+    const deletes = [...saved.tx.keys()].filter((id) => !ids.has(id));
+    if (!writes.length && !deletes.length && cfgJson === saved.config) return;
+
+    // Lançamentos novos não precisam de conferência; os que já existiam, sim (edição/exclusão).
+    await assertFresh([...writes.filter((w) => saved.tx.has(w.id)).map((w) => w.id), ...deletes]);
+
+    const tasks = [];
+    for (const w of writes) {
+      tasks.push(async () => {
+        remember(`${w.id}|${w.j}`);
+        await retry(() => db.collection(TX).doc(w.id).set(w.body));
+        saved.tx.set(w.id, w.j);
+      });
+    }
+    for (const id of deletes) {
+      tasks.push(async () => {
+        remember(`${id}|null`);
+        await retry(() => db.collection(TX).doc(id).delete());
+        saved.tx.delete(id);
+      });
     }
     await pool(tasks);
     if (cfgJson !== saved.config) {
-      await retry(() => db.doc(CONFIG).set(JSON.parse(cfgJson)));
+      remember(`${CONFIG}|${cfgJson}`);
+      await retry(() => db.doc(CONFIG).set(cfgBody));
       saved.config = cfgJson;
     }
   }
@@ -180,17 +265,28 @@ export async function makeWebApi() {
   const api = {
     platform: 'web',
     async loadDb() {
+      await chain;
+      saved.config = null;
+      saved.tx.clear();
+      stale = false;
+      current = null;
       const cfg = await retry(() => db.doc(CONFIG).get());
-      if (!cfg.exists) return null;
-      const config = cfg.data();
-      saved.config = JSON.stringify(config);
-      const transactions = await readAllTx();
-      for (const t of transactions) saved.tx.set(t.id, JSON.stringify(t));
-      current = { ...config, transactions };
-      setTimeout(backupIfDue, 4000);
-      setInterval(backupIfDue, CHECK_EVERY_MS);
+      if (cfg.exists) {
+        const config = JSON.parse(JSON.stringify(cfg.data()));
+        saved.config = stable(config);
+        const transactions = await readAllTx();
+        for (const t of transactions) saved.tx.set(t.id, stable(t));
+        current = { ...config, transactions: transactions.map((t) => JSON.parse(JSON.stringify(t))) };
+      }
+      watch();
+      if (!timersStarted) {
+        timersStarted = true;
+        setTimeout(backupIfDue, 4000)?.unref?.();
+        setInterval(backupIfDue, CHECK_EVERY_MS)?.unref?.();
+      }
       return current;
     },
+    onStale: (cb) => staleListeners.push(cb),
     saveDb(data) {
       const snapshot = JSON.parse(JSON.stringify(data));
       chain = chain.then(() => writeAll(snapshot)).then(() => { current = snapshot; });

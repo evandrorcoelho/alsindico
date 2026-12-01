@@ -24,6 +24,7 @@ const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
 
 const html = `<title>ALSindico</title>
+<link rel="artifact-thumbnail" href="thumb.png">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 ${css}

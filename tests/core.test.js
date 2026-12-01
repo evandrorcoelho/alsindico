@@ -169,3 +169,12 @@ test('grid reproduces the spreadsheet (Oct/Nov 2026)', () => {
   assert.deepEqual(s.rows.find((r) => r.key === 't_rec').values, [187136, 1015336]);
   assert.ok(s.rows.some((r) => r.key === 'd_des_limpeza'));
 });
+
+test('apartamento isento (taxa R$ 0,00) não aparece como inadimplente', () => {
+  const db = emptyDb();
+  db.units.push(
+    { id: 'a', number: '101', feeTaxa: 46784, active: true },
+    { id: 'b', number: '202', feeTaxa: 0, active: true },
+  );
+  assert.deepEqual(inadimplentes(db, '2026-12').map((u) => u.id), ['a']);
+});
